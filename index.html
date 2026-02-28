@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Flappy Bird Ultra Custom</title>
+<style>
+body { margin:0; overflow:hidden; background:#70c5ce; font-family:Arial; }
+canvas { display:block; margin:auto; background:#70c5ce; }
+#ui { position:absolute; top:10px; width:100%; text-align:center; color:white; font-size:24px; text-shadow:1px 1px 2px #000; }
+#menu, #tutorial, #customize { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(0,0,0,0.7); color:white; padding:20px; border-radius:10px; text-align:center; }
+#menu { display:block; }
+#tutorial, #customize { display:none; }
+button { padding:10px 20px; margin:5px; font-size:16px; cursor:pointer; }
+#leaderboard { position:absolute; top:60px; right:10px; background:rgba(0,0,0,0.5); color:white; padding:10px; border-radius:10px; width:180px; }
+#leaderboard h3 { margin:0 0 10px; font-size:20px; }
+</style>
+</head>
+<body>
+
+<div id="ui">Score: 0 | High: 0</div>
+
+<!-- MENU INITIAL -->
+<div id="menu">
+<h2>Flappy Bird Ultra Custom</h2>
+<p>Personnalisation graphique</p>
+<button onclick="showCustomize()">Commencer la personnalisation</button>
+</div>
+
+<!-- MENU PERSONNALISATION -->
+<div id="customize">
+<h3>Choisis ton oiseau :</h3>
+<button onclick="setBird('yellow')">🟡 Jaune</button>
+<button onclick="setBird('blue')">🔵 Bleu</button>
+<button onclick="setBird('red')">🔴 Rouge</button>
+
+<h3>Couleur des tuyaux :</h3>
+<button onclick="setPipeColor('#5cb85c')">Vert</button>
+<button onclick="setPipeColor('red')">Rouge</button>
+<button onclick="setPipeColor('blue')">Bleu</button>
+<button onclick="setPipeColor('linear-gradient(to top, red, yellow, green, blue)')">Arc-en-ciel</button>
+
+<h3>Effets spéciaux :</h3>
+<button onclick="setParticleEffect('normal')">Normal</button>
+<button onclick="setParticleEffect('spark')">Étincelles</button>
+<button onclick="setParticleEffect('snow')">Neige</button>
+
+<h3>Thème du ciel :</h3>
+<button onclick="setTheme('day')">🌞 Jour</button>
+<button onclick="setTheme('night')">🌜 Nuit</button>
+<button onclick="setTheme('sunset')">🌇 Coucher de soleil</button>
+<button onclick="setTheme('snow')">❄️ Neige</button>
+<br><br>
+<button onclick="finishCustomize()">Terminer et voir le tutoriel</button>
+</div>
+
+<!-- TUTORIEL -->
+<div id="tutorial">
+  <h2>Tutoriel</h2>
+  <p>Bienvenue dans <strong>Flappy Bird Ultra Custom</strong> !</p>
+  <p><strong>Objectif :</strong> Faire voler ton oiseau le plus longtemps possible et passer entre les tuyaux sans toucher le sol ou le plafond.</p>
+  <p><strong>Contrôles :</strong></p>
+  <ul style="text-align:left;">
+    <li>Appuie sur <strong>Espace</strong> pour que l'oiseau monte.</li>
+    <li>Clique sur le canvas ou touche l’écran si tu es sur mobile pour le faire voler.</li>
+    <li>L'oiseau descend automatiquement à cause de la gravité.</li>
+  </ul>
+  <p>Tu peux choisir ton oiseau, la couleur des tuyaux, les effets spéciaux et le thème du ciel avant de commencer !</p>
+  <p style="margin-top:20px;"><em>Ce jeu a été créé par <strong>Badis</strong></em></p>
+  <button onclick="startGame()">Commencer le jeu</button>
+</div>
+
+<!-- Leaderboard -->
+<div id="leaderboard">
+<h3>Classement</h3>
+<ul id="scoresList"></ul>
+</div>
+
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+
+<!-- Sons et Firebase -->
+<audio id="music" loop src="https://cdn.pixabay.com/download/audio/2021/08/04/audio_fb9f79af69.mp3?filename=happy-arcade-loop-110367.mp3"></audio>
+<audio id="flapSound" src="https://freesound.org/data/previews/257/257777_4486188-lq.mp3"></audio>
+<audio id="pointSound" src="https://freesound.org/data/previews/276/276020_4486188-lq.mp3"></audio>
+<audio id="hitSound" src="https://freesound.org/data/previews/131/131657_2398403-lq.mp3"></audio>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+<script>
+// ============== FIREBASE CONFIG ==================
+const firebaseConfig = { 
+  apiKey:"VOTRE_API_KEY",
+  authDomain:"VOTRE_PROJECT.firebaseapp.com",
+  databaseURL:"https://VOTRE_PROJECT.firebaseio.com",
+  projectId:"VOTRE_PROJECT",
+  storageBucket:"VOTRE_PROJECT.appspot.com",
+  messagingSenderId:"ID",
+  appId:"ID_APP"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ============== VARIABLES ==================
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let music = document.getElementById("music");
+let flapSound = document.getElementById("flapSound");
+let pointSound = document.getElementById("pointSound");
+let hitSound = document.getElementById("hitSound");
+
+let birdColor = "yellow";
+let pipeColor = "#5cb85c";
+let particleEffect = "normal";
+let theme = "day";
+
+let bird, pipes, frameCount, score, highScore, gameOver, showingTutorial;
+let clouds=[], snowflakes=[], particles=[];
+
+// ============== PERSONNALISATION ==================
+function showCustomize() { document.getElementById("menu").style.display="none"; document.getElementById("customize").style.display="block"; }
+function setBird(color) { birdColor = color; }
+function setPipeColor(color) { pipeColor = color; }
+function setParticleEffect(effect) { particleEffect = effect; }
+function setTheme(t) { theme = t; }
+function finishCustomize() { document.getElementById("customize").style.display="none"; document.getElementById("tutorial").style.display="block"; }
+
+// ============== TUTORIEL ==================
+function startGame() { document.getElementById("tutorial").style.display="none"; initGame(); music.volume=0.3; music.play(); }
+
+// ============== INIT ==================
+function initGame() {
+  bird={x:80,y:300,vx:0,vy:0,width:34,height:24,frame:0};
+  pipes=[]; frameCount=0; score=0;
+  highScore = localStorage.getItem("flappyHighScore")||0;
+  gameOver=false; showingTutorial=false; clouds=[]; snowflakes=[]; particles=[];
+  for(let i=0;i<5;i++) clouds.push({x:Math.random()*canvas.width,y:Math.random()*100});
+  updateLeaderboard();
+}
+
+// ============== INPUT ==================
+document.addEventListener("keydown", e => { if(e.code==="Space") flap(); });
+canvas.addEventListener("click", flap);
+function flap() { if(!gameOver){ bird.vy=-9; flapSound.currentTime=0; flapSound.play(); } }
+
+// ============== PIPE & PARTICLES ==================
+function createPipe(){ const topH=Math.random()*(canvas.height-150-100-50)+50; pipes.push({x:canvas.width,top:topH,bottom:topH+150,passed:false}); }
+function createParticles(x,y,color){ for(let i=0;i<10;i++) particles.push({x,y,dx:(Math.random()-0.5)*4,dy:(Math.random()-0.5)*4,alpha:1,color}); }
+
+// ============== LEADERBOARD ==================
+function updateLeaderboard(){ const list=document.getElementById("scoresList"); db.ref("scores").orderByChild("score").limitToLast(10).once("value",snap=>{list.innerHTML=""; let arr=[]; snap.forEach(c=>arr.push(c.val())); arr.reverse().forEach(s=>{ let li=document.createElement("li"); li.textContent=`${s.name}: ${s.score}`; list.appendChild(li); }); }); }
+function saveScore(name,score){ db.ref("scores").push({name,score}); }
+
+// ============== BACKGROUND ==================
+function drawBackground(){
+  if(theme==="day"){ ctx.fillStyle="#70c5ce"; ctx.fillRect(0,0,canvas.width,canvas.height-100); ctx.fillStyle="#fff"; clouds.forEach(c=>{ ctx.beginPath(); ctx.arc(c.x,c.y,20,0,Math.PI*2); ctx.arc(c.x+15,c.y+5,25,0,Math.PI*2); ctx.arc(c.x-15,c.y+5,25,0,Math.PI*2); ctx.fill(); c.x-=0.3; if(c.x<-50)c.x=canvas.width+50; }); }
+  else if(theme==="night"){ ctx.fillStyle="#0f1b2a"; ctx.fillRect(0,0,canvas.width,canvas.height-100); }
+  else if(theme==="sunset"){ ctx.fillStyle="orange"; ctx.fillRect(0,0,canvas.width,canvas.height-100); }
+  else if(theme==="snow"){ ctx.fillStyle="#a0cfea"; ctx.fillRect(0,0,canvas.width,canvas.height-100); if(Math.random()<0.4)snowflakes.push({x:Math.random()*canvas.width,y:0}); snowflakes.forEach((s,i)=>{ ctx.fillStyle="#fff"; ctx.fillRect(s.x,s.y,3,3); s.y+=2; if(s.y>canvas.height)snowflakes.splice(i,1); }); }
+}
+
+// ============== GAME LOOP ==================
+function gameLoop(){
+  ctx.clearRect(0,0,canvas.width,canvas.height); drawBackground();
+
+  bird.vy+=0.5; bird.y+=bird.vy;
+
+  ctx.fillStyle="#ded895"; ctx.fillRect(0,canvas.height-100,canvas.width,100);
+
+  if(frameCount%Math.floor(200/2.5)===0) createPipe();
+  pipes.forEach((p,i)=>{p.x-=2.5; ctx.fillStyle=pipeColor; ctx.fillRect(p.x,0,60,p.top); ctx.fillRect(p.x,p.bottom,60,canvas.height-100-p.bottom);
+    if(bird.x+bird.width/2>p.x && bird.x-bird.width/2<p.x+60 && (bird.y-bird.height/2<p.top||bird.y+bird.height/2>p.bottom)){if(!gameOver){hitSound.play();createParticles(bird.x,bird.y,"red");} gameOver=true;}
+    if(!p.passed && p.x+60<bird.x){p.passed=true;score++; pointSound.currentTime=0; pointSound.play(); createParticles(bird.x,bird.y,"yellow");}
+    if(p.x<-60)pipes.splice(i,1); });
+
+  ctx.fillStyle=birdColor; ctx.beginPath(); ctx.arc(bird.x,bird.y,15,0,Math.PI*2); ctx.fill();
+
+  particles.forEach((pt,i)=>{ ctx.globalAlpha=pt.alpha; ctx.fillStyle=pt.color; ctx.fillRect(pt.x,pt.y,4,4); pt.x+=pt.dx; pt.y+=pt.dy; pt.alpha-=0.03; if(pt.alpha<=0)particles.splice(i,1); ctx.globalAlpha=1; });
+
+  if(bird.y+15>canvas.height-100 || bird.y-15<0) gameOver=true;
+  document.getElementById("ui").textContent=`Score: ${score} | High: ${highScore}`;
+
+  if(gameOver){if(score>highScore){highScore=score; localStorage.setItem("flappyHighScore",highScore);} ctx.fillStyle="rgba(0,0,0,0.5)"; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle="white"; ctx.font="32px Arial"; ctx.textAlign="center"; ctx.fillText("Game Over!",canvas.width/2,canvas.height/2-20); ctx.fillText("Clique ou espace pour rejouer",canvas.width/2,canvas.height/2+20);
+    if(score>0){let name=prompt("Entre ton nom pour le classement mondial"); if(name) saveScore(name,score); updateLeaderboard(); } return; }
+
+  frameCount++; requestAnimationFrame(gameLoop);
+}
+
+initGame();
+gameLoop();
+</script>
+</body>
+</html>
